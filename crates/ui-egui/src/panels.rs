@@ -428,7 +428,8 @@ fn properties(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
 }
 
 /// Bed, origin, dialect and rotary: open by default, inside the Machine block. A hub-served page takes the bed and Max S
-/// from the laser picked in the hub's bar, so they are not here.
+/// from the laser picked in the hub's bar, so they are not here; nor are the G-code dialect (the hub drives GRBL only) and the
+/// time estimate's acceleration, corner deviation and overscan from speed (owner, 2026-11-28: "wat voegt het toe?").
 fn device(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
     let m = app.session.doc.machine.clone();
     let hosted = app.hub_available();
@@ -461,6 +462,7 @@ fn device(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
                 app.run("machine.set", json!({ "origin": origin }));
             }
             ui.end_row();
+            if !hosted {
             ui.label(tr("Acceleration"));
             if let Some(v) = number(ui, m.acceleration, 0.0..=100_000.0, " mm/s²") {
                 app.run("machine.set", json!({ "acceleration": v }));
@@ -477,6 +479,7 @@ fn device(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
                 app.run("machine.set", json!({ "overscan_by_speed": by_speed }));
             }
             ui.end_row();
+            }
             if !hosted {
                 ui.label(tr("Max S ($30)"));
                 let mut max_s = m.max_s;
@@ -487,6 +490,7 @@ fn device(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
             }
         });
         let mut dialect = m.dialect;
+        if !hosted {
         ui.horizontal(|ui| {
             ui.label(tr("G-code"));
             egui::ComboBox::from_id_salt("dialect").selected_text(tr(dialect.label())).show_ui(ui, |ui| {
@@ -506,6 +510,7 @@ fn device(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
             laserfoundry_doc::Dialect::Smoothie => {
                 ui.weak(tr("Written from the firmware's public documentation and untested on a machine. Use Frame at 0% power first. Smoothieware is driven with the GRBL link (? status, ! hold, Ctrl-X reset), which it understands, but nothing has been tried on a real one."));
             }
+        }
         }
         rotary_section(app, ui, &m);
         let mut dynamic = m.dynamic_power;
