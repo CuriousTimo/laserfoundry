@@ -104,9 +104,8 @@ fn machine_block(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
         ui.label(name);
         let origin = if m.origin == Origin::BottomLeft { tr("bottom-left") } else { tr("top-left") };
         ui.label(trf!("Bed {w} × {h} mm, origin {origin}", w = m.bed_width, h = m.bed_height, origin = origin));
-        if hosted {
-            app.hub_laser_picker(ui);
-        } else {
+        // A hub-served page picks the laser in the hub's own bar above the canvas.
+        if !hosted {
             connection(app, ui);
             if ui.button(tr("Machine settings…")).on_hover_text(tr("Set up the machine step by step")).clicked() {
                 crate::machine_setup::open(app);

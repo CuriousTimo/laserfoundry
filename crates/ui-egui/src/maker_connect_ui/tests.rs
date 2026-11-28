@@ -57,6 +57,26 @@ mod picker_tests {
     }
 }
 
+/// The hub page's bar: a laser sets the bed, a design opens, the project and the G-code come back.
+#[test]
+fn the_hub_bar_sets_the_laser_opens_a_design_and_gets_its_files() {
+    let shared = Rc::new(RefCell::new(Shared::default()));
+    let mut app = fresh(&shared);
+    assert_eq!(app.hub_gcode(), None, "nothing drawn: nothing to send");
+    app.hub_set_laser(&LASERS[1..LASERS.len() - 1]).unwrap();
+    let m = &app.session.doc.machine;
+    assert_eq!((m.bed_width, m.bed_height, m.max_s), (400.0, 430.0, 1000));
+    app.hub_open("sign.svg", SVG.as_bytes()).unwrap();
+    assert_eq!(app.session.doc.shapes.len(), 1);
+    assert!(app.hub_gcode().unwrap().contains('G'));
+    let project = app.hub_project().unwrap();
+    let mut again = fresh(&shared);
+    again.hub_open("sign.laserfoundry", &project).unwrap();
+    assert_eq!(again.session.doc.shapes.len(), 1);
+    assert!(again.hub_open("part.stl", b"solid").is_err());
+    assert!(shared.borrow().sent.is_empty(), "the page does the requests, not the app");
+}
+
 mod send_tests {
     use super::*;
 

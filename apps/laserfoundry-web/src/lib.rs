@@ -38,6 +38,45 @@ mod web {
     use wasm_bindgen::prelude::*;
     use wasm_bindgen_futures::{JsFuture, spawn_local};
 
+    thread_local! {
+        /// The running app, for the hub page's bar ([`Hub`]); set when the canvas has started.
+        static APP: RefCell<Option<Rc<RefCell<LaserFoundryApp>>>> = const { RefCell::new(None) };
+    }
+
+    /// What the hub page's bar asks of the running app (Maker Connect's change): the laser, a design from the hub's
+    /// Files, the project and the G-code to keep there. The page itself does the requests to the hub.
+    #[wasm_bindgen]
+    pub struct Hub;
+
+    fn with_app<T>(f: impl FnOnce(&mut LaserFoundryApp) -> T) -> Result<T, JsValue> {
+        let app = APP.with(|a| a.borrow().clone()).ok_or_else(|| JsValue::from_str("not started"))?;
+        let mut app = app.try_borrow_mut().map_err(|_| JsValue::from_str("busy"))?;
+        Ok(f(&mut app))
+    }
+
+    #[wasm_bindgen]
+    impl Hub {
+        /// Sets the bed and Max S from one laser as `/api/laser-design/lasers` lists it.
+        pub fn set_laser(laser_json: &str) -> Result<(), JsValue> {
+            with_app(|app| app.hub_set_laser(laser_json))?.map_err(|e| JsValue::from_str(&e))
+        }
+
+        /// Opens a design (.laserfoundry, .svg, .dxf, .png, .jpg) from the hub's Files.
+        pub fn open(name: &str, bytes: &[u8]) -> Result<(), JsValue> {
+            with_app(|app| app.hub_open(name, bytes))?.map_err(|e| JsValue::from_str(&e))
+        }
+
+        /// The project file, as File > Save writes it.
+        pub fn project() -> Result<Option<Vec<u8>>, JsValue> {
+            with_app(LaserFoundryApp::hub_project)
+        }
+
+        /// The drawing's G-code, as Save G-code writes it; none for an empty drawing.
+        pub fn gcode() -> Result<Option<String>, JsValue> {
+            with_app(LaserFoundryApp::hub_gcode)
+        }
+    }
+
     /// Starts the app on the `<canvas>` with the given id.
     #[wasm_bindgen]
     pub async fn start(canvas_id: String) -> Result<(), JsValue> {
@@ -58,23 +97,23 @@ mod web {
                 eframe::WebOptions::default(),
                 Box::new(move |cc| {
                     crate::house::apply(&cc.egui_ctx);
-                    Ok(Box::new(Host {
-                        app: LaserFoundryApp::new(
-                            Session::new(),
-                            Box::new(WebPlatform {
-                                inbox: Rc::new(RefCell::new(None)),
-                                serial: Rc::new(RefCell::new(None)),
-                                hub: hub_found,
-                                hub_job: Rc::new(RefCell::new(HubJob::default())),
-                                font_job: Rc::new(RefCell::new(FontJob::default())),
-                                leave_warning,
-                                http_job: Rc::new(RefCell::new(HttpJob::default())),
-                                link: RefCell::new(take_open_link()),
-                                services: read_services(),
-                                fetch_job: Rc::new(RefCell::new(FetchJob::default())),
-                            }),
-                        ),
-                    }))
+                    let app = Rc::new(RefCell::new(LaserFoundryApp::new(
+                        Session::new(),
+                        Box::new(WebPlatform {
+                            inbox: Rc::new(RefCell::new(None)),
+                            serial: Rc::new(RefCell::new(None)),
+                            hub: hub_found,
+                            hub_job: Rc::new(RefCell::new(HubJob::default())),
+                            font_job: Rc::new(RefCell::new(FontJob::default())),
+                            leave_warning,
+                            http_job: Rc::new(RefCell::new(HttpJob::default())),
+                            link: RefCell::new(take_open_link()),
+                            services: read_services(),
+                            fetch_job: Rc::new(RefCell::new(FetchJob::default())),
+                        }),
+                    )));
+                    APP.with(|a| *a.borrow_mut() = Some(Rc::clone(&app)));
+                    Ok(Box::new(Host { app }))
                 }),
             )
             .await
@@ -661,12 +700,12 @@ mod web {
     }
 
     struct Host {
-        app: LaserFoundryApp,
+        app: Rc<RefCell<LaserFoundryApp>>,
     }
 
     impl eframe::App for Host {
         fn ui(&mut self, ui: &mut eframe::egui::Ui, _frame: &mut eframe::Frame) {
-            self.app.ui(ui);
+            self.app.borrow_mut().ui(ui);
         }
     }
 }

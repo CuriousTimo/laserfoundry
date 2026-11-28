@@ -53,6 +53,7 @@ impl LaserFoundryApp {
 
     /// The Machine panel of a hub-served page: the hub's lasers to pick from. Picking one sets the bed from the laser's work area
     /// and Max S from what the controller reported; a laser that is offline gives its profile's bed and leaves Max S to be typed.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn hub_laser_picker(&mut self, ui: &mut egui::Ui) {
         if !self.hub.listed && matches!(self.hub.step, Step::Idle) {
             self.hub.listed = true;
@@ -94,6 +95,59 @@ impl LaserFoundryApp {
         }
     }
 
+    /// The hub page's bar (Maker Connect's change): opens a design from the hub's Files, as File > Open or an Import does.
+    pub fn hub_open(&mut self, name: &str, bytes: &[u8]) -> Result<(), String> {
+        let lower = name.to_ascii_lowercase();
+        let data = laserfoundry_doc::base64::encode(bytes);
+        let ok = if lower.ends_with(".laserfoundry") {
+            let ok = self.run("file.open", json!({ "data_base64": data })).is_some();
+            if ok {
+                self.clear_recovery();
+                self.autosave_revision = None;
+                self.view = None;
+            }
+            ok
+        } else if lower.ends_with(".svg") {
+            self.run("file.import_svg", json!({ "data": String::from_utf8_lossy(bytes) })).is_some()
+        } else if lower.ends_with(".dxf") {
+            self.run("file.import_dxf", json!({ "data": String::from_utf8_lossy(bytes) })).is_some()
+        } else if [".png", ".jpg", ".jpeg"].iter().any(|e| lower.ends_with(e)) {
+            self.run("file.import_image", json!({ "data_base64": data, "name": name })).is_some()
+        } else {
+            return Err(trf!("{name} is not a design this opens", name = name));
+        };
+        if ok {
+            self.say(trf!("Opened {name}", name = name));
+            Ok(())
+        } else {
+            Err(self.status.as_ref().map_or_else(|| tr("Could not open it"), |(t, _)| t.clone()))
+        }
+    }
+
+    /// The hub page's bar: the laser picked there, one entry of `/api/laser-design/lasers`, sets the bed and Max S.
+    pub fn hub_set_laser(&mut self, laser_json: &str) -> Result<(), String> {
+        let laser = hub::read_lasers(200, &format!("[{laser_json}]"))?.pop().ok_or_else(|| tr("Not a laser"))?;
+        self.pick_laser(&laser);
+        Ok(())
+    }
+
+    /// The hub page's bar: the project file, as File > Save writes it.
+    pub fn hub_project(&mut self) -> Option<Vec<u8>> {
+        let v = self.run("file.project_data", serde_json::Value::Null)?;
+        v["data_base64"].as_str().and_then(laserfoundry_doc::base64::decode)
+    }
+
+    /// The hub page's bar: the drawing's G-code, exactly what Save G-code writes; none for an empty drawing.
+    pub fn hub_gcode(&mut self) -> Option<String> {
+        if self.session.doc.shapes.is_empty() {
+            return None;
+        }
+        self.run("job.gcode", json!({ "include": true }))?["gcode"].as_str().map(str::to_string)
+    }
+
+    // ponytail: the window and the panel picker are replaced by the hub page's bar; kept for their tests until the bar
+    // is proven on the lasers, then removed.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn open_hub_window(&mut self) {
         self.hub.open = true;
         self.hub.note = None;

@@ -19,7 +19,9 @@ pub fn menu_bar(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
             if app.platform.http_available() {
                 ui.menu_button(tr("AI"), |ui| ai_menu(app, ui));
             }
-            ui.menu_button(tr("Help"), |ui| help_menu(app, ui));
+            if !app.hub_available() {
+                ui.menu_button(tr("Help"), |ui| help_menu(app, ui));
+            }
             ui.menu_button(tr("View"), |ui| {
                 if ui.button(tr("Fit bed to window")).clicked() {
                     app.view = None;
@@ -72,14 +74,15 @@ pub fn menu_bar(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
                     crate::control_box::reset_position(app);
                     ui.close();
                 }
-                ui.menu_button(tr("Theme"), |ui| {
-                    for choice in crate::theme::ThemeChoice::ALL {
-                        if ui.radio_value(&mut app.theme, choice, tr(choice.label())).clicked() {
-                            ui.close();
+                // A hub-served page follows the hub's theme and language.
+                if !app.hub_available() {
+                    ui.menu_button(tr("Theme"), |ui| {
+                        for choice in crate::theme::ThemeChoice::ALL {
+                            if ui.radio_value(&mut app.theme, choice, tr(choice.label())).clicked() {
+                                ui.close();
+                            }
                         }
-                    }
-                });
-                {
+                    });
                     ui.menu_button(tr("Language"), |ui| {
                         if let Some(name) = crate::i18n::active_name() {
                             ui.weak(if name.is_empty() { tr("Custom translation") } else { name });
@@ -98,7 +101,7 @@ pub fn menu_bar(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
                         }
                     });
                 }
-                if app.platform.font_library_available() {
+                if !app.hub_available() && app.platform.font_library_available() {
                     ui.menu_button(tr("Font library"), |ui| {
                         ui.add_enabled_ui(!app.font_download_running, |ui| {
                             if ui
@@ -180,19 +183,21 @@ fn file_menu(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
     if item(ui, "New", "Ctrl+N") {
         app.request(PendingAction::New);
     }
-    if item(ui, "Open…", "Ctrl+O") {
-        app.request(PendingAction::Open);
-    }
-    recent_menu(app, ui);
-    template_menu(app, ui);
-    let can_save = true;
-    if ui.add_enabled(can_save, egui::Button::new(tr("Save"))).clicked() {
-        save(app, false);
-        ui.close();
-    }
-    if ui.button(tr("Save As…")).clicked() {
-        save(app, true);
-        ui.close();
+    // A hub-served page opens and saves projects in the hub's Files, from the hub's own bar.
+    if !app.hub_available() {
+        if item(ui, "Open…", "Ctrl+O") {
+            app.request(PendingAction::Open);
+        }
+        recent_menu(app, ui);
+        template_menu(app, ui);
+        if ui.button(tr("Save")).clicked() {
+            save(app, false);
+            ui.close();
+        }
+        if ui.button(tr("Save As…")).clicked() {
+            save(app, true);
+            ui.close();
+        }
     }
     ui.separator();
     if ui.button(tr("Import SVG…")).clicked() {
@@ -226,12 +231,6 @@ fn file_menu(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
         && ui.button(tr("Publish to MakerFoundry…")).on_hover_text(tr("Send this drawing to MakerFoundry as a draft, to share or sell")).clicked()
     {
         app.open_ai(crate::ai_ui::Window::Publish);
-        ui.close();
-    }
-    if app.hub_available()
-        && ui.button(tr("Send to a laser…")).on_hover_text(tr("Load this drawing's G-code on a laser of this hub; nothing starts")).clicked()
-    {
-        app.open_hub_window();
         ui.close();
     }
     if ui.button(tr("Save G-code…")).clicked() {
