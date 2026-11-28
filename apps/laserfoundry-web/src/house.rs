@@ -110,7 +110,31 @@ fn hub_choice() -> Option<bool> {
 }
 
 /// Puts the house style on both of egui's themes; with a choice made on the hub, both get that one.
+/// Inter 4.1 (SIL OFL 1.1, `fonts/Inter-LICENSE.txt`), the house font (owner, 2026-11-28), first in line; egui's own
+/// fonts stay behind it for what Inter lacks (emoji, symbols).
+const INTER: &[u8] = include_bytes!("../fonts/Inter-Regular.ttf");
+
+fn fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert("Inter".into(), std::sync::Arc::new(egui::FontData::from_static(INTER)));
+    fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "Inter".into());
+    ctx.set_fonts(fonts);
+    // The hub's sizes (`mc.css`): --fs-1 12px, --fs-2 14px (controls), --fs-4 20px (headings).
+    ctx.all_styles_mut(|style| {
+        use egui::{FontFamily::*, FontId, TextStyle};
+        style.text_styles = [
+            (TextStyle::Small, FontId::new(12.0, Proportional)),
+            (TextStyle::Body, FontId::new(14.0, Proportional)),
+            (TextStyle::Button, FontId::new(14.0, Proportional)),
+            (TextStyle::Heading, FontId::new(20.0, Proportional)),
+            (TextStyle::Monospace, FontId::new(14.0, Monospace)),
+        ]
+        .into();
+    });
+}
+
 pub fn apply(ctx: &egui::Context) {
+    fonts(ctx);
     let (dark, light) = match hub_choice() {
         Some(dark) => (visuals(dark), visuals(dark)),
         None => (visuals(true), visuals(false)),

@@ -86,6 +86,7 @@ impl LaserFoundryApp {
     /// Sets the bed (and Max S, when the hub has it) from `laser`.
     pub(crate) fn pick_laser(&mut self, laser: &Laser) {
         self.hub.picked = Some(laser.id.clone());
+        self.run("machine.set", json!({ "name": laser.name }));
         if let Some([w, h]) = laser.work_area_mm.filter(|[w, h]| *w >= 1.0 && *h >= 1.0) {
             self.run("machine.set", json!({ "bed_width": w, "bed_height": h }));
             self.view = None;

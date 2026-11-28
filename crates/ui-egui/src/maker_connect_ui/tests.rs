@@ -27,6 +27,7 @@ mod picker_tests {
         let m = &app.session.doc.machine;
         assert_eq!((m.bed_width, m.bed_height, m.max_s), (400.0, 430.0, 1000));
         assert_eq!(app.hub.picked.as_deref(), Some("8c1f"));
+        assert_eq!(app.session.doc.machine.name, "Ortur", "the laser's own name, not the profile's");
     }
 
     #[test]

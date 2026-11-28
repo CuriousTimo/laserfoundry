@@ -143,6 +143,7 @@ mod web {
         inbox: Rc<RefCell<Option<Upload>>>,
         /// The serial device once the person has chosen it and it is open (or why not).
         #[cfg_attr(not(feature = "machine-link"), allow(dead_code))]
+        #[allow(clippy::type_complexity)]
         serial: Rc<RefCell<Option<Result<Box<dyn Transport + Send>, String>>>>,
         /// Whether a Maker Connect hub served this page (the File menu then offers "Send to a laser…").
         hub: bool,

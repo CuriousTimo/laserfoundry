@@ -103,7 +103,9 @@ fn machine_block(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
         let name = if m.name.trim().is_empty() { tr("Unnamed machine") } else { m.name.clone() };
         ui.label(name);
         let origin = if m.origin == Origin::BottomLeft { tr("bottom-left") } else { tr("top-left") };
-        ui.label(trf!("Bed {w} × {h} mm, origin {origin}", w = m.bed_width, h = m.bed_height, origin = origin));
+        if !hosted {
+            ui.label(trf!("Bed {w} × {h} mm, origin {origin}", w = m.bed_width, h = m.bed_height, origin = origin));
+        }
         // A hub-served page picks the laser in the hub's own bar above the canvas.
         if !hosted {
             connection(app, ui);
@@ -425,11 +427,14 @@ fn properties(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
     }
 }
 
-/// Bed, origin, dialect and rotary: open by default, inside the Machine block.
+/// Bed, origin, dialect and rotary: open by default, inside the Machine block. A hub-served page takes the bed and Max S
+/// from the laser picked in the hub's bar, so they are not here.
 fn device(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
     let m = app.session.doc.machine.clone();
+    let hosted = app.hub_available();
     egui::CollapsingHeader::new(tr("Device")).id_salt("device").default_open(true).show(ui, |ui| {
         egui::Grid::new("device").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+            if !hosted {
             ui.label(tr("Bed width"));
             if let Some(v) = number(ui, m.bed_width, 1.0..=100_000.0, " mm") {
                 app.run("machine.set", json!({ "bed_width": v }));
@@ -442,6 +447,7 @@ fn device(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
                 app.view = None;
             }
             ui.end_row();
+            }
             ui.label(tr("Origin"));
             let mut origin = m.origin;
             egui::ComboBox::from_id_salt("origin").selected_text(if origin == Origin::BottomLeft { tr("Bottom-left") } else { tr("Top-left") }).show_ui(
@@ -471,12 +477,14 @@ fn device(app: &mut LaserFoundryApp, ui: &mut egui::Ui) {
                 app.run("machine.set", json!({ "overscan_by_speed": by_speed }));
             }
             ui.end_row();
-            ui.label(tr("Max S ($30)"));
-            let mut max_s = m.max_s;
-            if committed(&ui.add(egui::DragValue::new(&mut max_s).range(1..=100_000))) && max_s != m.max_s {
-                app.run("machine.set", json!({ "max_s": max_s }));
+            if !hosted {
+                ui.label(tr("Max S ($30)"));
+                let mut max_s = m.max_s;
+                if committed(&ui.add(egui::DragValue::new(&mut max_s).range(1..=100_000))) && max_s != m.max_s {
+                    app.run("machine.set", json!({ "max_s": max_s }));
+                }
+                ui.end_row();
             }
-            ui.end_row();
         });
         let mut dialect = m.dialect;
         ui.horizontal(|ui| {
